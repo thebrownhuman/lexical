@@ -374,15 +374,18 @@ export function $convertTableCellNodeElement(
     width = parseFloat(domNode_.style.width);
   }
 
-  // Determine header state based on the 'scope' attribute
+  // Determine header state based on the 'scope' attribute. A scope="col"
+  // heading describes the cells below it, so it belongs to a header row
+  // (ROW), and a scope="row" heading belongs to a header column (COLUMN),
+  // the same flags the positional fallback below gives them.
   let headerState = TableCellHeaderStates.NO_STATUS;
 
   if (nodeName === 'th') {
     const scope = domNode_.getAttribute('scope');
     if (scope === 'col') {
-      headerState = TableCellHeaderStates.COLUMN;
-    } else if (scope === 'row') {
       headerState = TableCellHeaderStates.ROW;
+    } else if (scope === 'row') {
+      headerState = TableCellHeaderStates.COLUMN;
     } else {
       const parentRow = domNode_.parentElement;
       const isInHeaderRow =

@@ -191,11 +191,13 @@ const TableCellRule = defineImportRule({
       : undefined;
     let headerState = TableCellHeaderStates.NO_STATUS;
     if (isHeader) {
+      // scope="col" is a heading of a header row (ROW), scope="row" a
+      // heading of a header column (COLUMN), as in the positional fallback.
       const scope = el.getAttribute('scope');
       if (scope === 'col') {
-        headerState = TableCellHeaderStates.COLUMN;
-      } else if (scope === 'row') {
         headerState = TableCellHeaderStates.ROW;
+      } else if (scope === 'row') {
+        headerState = TableCellHeaderStates.COLUMN;
       } else {
         const parentRow = el.parentElement;
         const isInHeaderRow =

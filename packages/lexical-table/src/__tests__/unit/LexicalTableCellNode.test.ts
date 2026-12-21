@@ -9,13 +9,19 @@
 import {$generateHtmlFromNodes, $generateNodesFromDOM} from '@lexical/html';
 import {
   $createTableCellNode,
+  $insertTableColumnAtNode,
+  $insertTableRowAtNode,
   $isTableCellNode,
+  $isTableNode,
+  $isTableRowNode,
   type SerializedTableCellNode,
   TableCellHeaderStates,
   TableCellNode,
+  type TableNode,
 } from '@lexical/table';
 import {$createTextNode, $getRoot, type DOMConversionOutput} from 'lexical';
 import {
+  $assertNodeType,
   $runDOMConversion,
   expectHtmlToBeEqual,
   html,
@@ -298,7 +304,10 @@ describe('LexicalTableCellNode tests', () => {
       return node;
     };
 
-    test('DOM Conversion: <th> with scope="col" becomes COLUMN header', async () => {
+    // scope="col" marks a heading for the cells below it, i.e. a cell of a
+    // header row, which is what TableCellHeaderStates.ROW means. scope="row"
+    // marks a heading for the cells to its right, i.e. a header column.
+    test('DOM Conversion: <th> with scope="col" becomes ROW header', async () => {
       const {editor} = testEnv;
 
       await editor.update(() => {
@@ -309,11 +318,11 @@ describe('LexicalTableCellNode tests', () => {
 
         const node = expectTableCellNode(result);
 
-        expect(node.getHeaderStyles()).toBe(TableCellHeaderStates.COLUMN);
+        expect(node.getHeaderStyles()).toBe(TableCellHeaderStates.ROW);
       });
     });
 
-    test('DOM Conversion: <th> with scope="row" becomes ROW header', async () => {
+    test('DOM Conversion: <th> with scope="row" becomes COLUMN header', async () => {
       const {editor} = testEnv;
 
       await editor.update(() => {
@@ -324,7 +333,98 @@ describe('LexicalTableCellNode tests', () => {
 
         const node = expectTableCellNode(result);
 
-        expect(node.getHeaderStyles()).toBe(TableCellHeaderStates.ROW);
+        expect(node.getHeaderStyles()).toBe(TableCellHeaderStates.COLUMN);
+      });
+    });
+
+    const $importTable = (input: string): TableNode => {
+      const root = $getRoot();
+      root.clear();
+      root.append(
+        ...$generateNodesFromDOM(
+          testEnv.editor,
+          new DOMParser().parseFromString(input, 'text/html'),
+        ),
+      );
+      return $assertNodeType(root.getFirstChild(), $isTableNode);
+    };
+
+    const $getCells = (table: TableNode): TableCellNode[][] =>
+      table.getChildren().map(row =>
+        $assertNodeType(row, $isTableRowNode)
+          .getChildren()
+          .map(cell => $assertNodeType(cell, $isTableCellNode)),
+      );
+
+    test('DOM Conversion: explicit scope gives the header states of the same table without scope', async () => {
+      const {editor} = testEnv;
+      const withScope = html`
+        <table>
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">City</th>
+          </tr>
+          <tr>
+            <th scope="row">001</th>
+            <td>Dubai</td>
+          </tr>
+        </table>
+      `;
+      const withoutScope = withScope.replaceAll(/ scope="(col|row)"/g, '');
+      const $headerStates = (input: string) =>
+        $getCells($importTable(input)).map(row =>
+          row.map(cell => cell.getHeaderStyles()),
+        );
+
+      await editor.update(() => {
+        const {COLUMN, NO_STATUS, ROW} = TableCellHeaderStates;
+        expect($headerStates(withScope)).toEqual([
+          [ROW, ROW],
+          [COLUMN, NO_STATUS],
+        ]);
+        // Without scope the corner heading also counts as part of the first
+        // column; everything else is the same.
+        expect($headerStates(withoutScope)).toEqual([
+          [ROW | COLUMN, ROW],
+          [COLUMN, NO_STATUS],
+        ]);
+      });
+    });
+
+    test('Inserting a column between imported scope="col" headings adds a heading', async () => {
+      const {editor} = testEnv;
+
+      await editor.update(() => {
+        const table = $importTable(
+          '<table><tr><th scope="col">ID</th><th scope="col">City</th></tr><tr><td>001</td><td>Dubai</td></tr></table>',
+        );
+        $insertTableColumnAtNode($getCells(table)[0][0], true, false);
+
+        expect(
+          $getCells(table).map(row => row.map(cell => cell.hasHeader())),
+        ).toEqual([
+          [true, true, true],
+          [false, false, false],
+        ]);
+      });
+    });
+
+    test('Inserting a row between imported scope="row" headings adds a heading', async () => {
+      const {editor} = testEnv;
+
+      await editor.update(() => {
+        const table = $importTable(
+          '<table><tr><th scope="row">ID</th><td>001</td></tr><tr><th scope="row">City</th><td>Dubai</td></tr></table>',
+        );
+        $insertTableRowAtNode($getCells(table)[0][0], true);
+
+        expect(
+          $getCells(table).map(row => row.map(cell => cell.hasHeader())),
+        ).toEqual([
+          [true, false],
+          [true, false],
+          [true, false],
+        ]);
       });
     });
 

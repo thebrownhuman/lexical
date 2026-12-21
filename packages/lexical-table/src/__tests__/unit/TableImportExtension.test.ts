@@ -15,6 +15,7 @@ import {
   $isTableCellNode,
   $isTableNode,
   $isTableRowNode,
+  TableCellHeaderStates,
   type TableCellNode,
   TableExtension,
   type TableNode,
@@ -102,6 +103,25 @@ describe('TableImportExtension', () => {
     editor.read(() => {
       const cell = $cells($rows($rootTable())[0])[0];
       expect(cell.hasHeader()).toBe(true);
+    });
+  });
+
+  test('<th scope="col"> is a header row cell, <th scope="row"> a header column cell', () => {
+    using editor = buildEditor();
+    importInto(
+      editor,
+      '<table><tr><th scope="col">ID</th><th scope="col">City</th></tr><tr><th scope="row">1</th><td>a</td></tr></table>',
+    );
+    editor.read(() => {
+      const [headerRow, bodyRow] = $rows($rootTable());
+      expect($cells(headerRow).map(cell => cell.getHeaderStyles())).toEqual([
+        TableCellHeaderStates.ROW,
+        TableCellHeaderStates.ROW,
+      ]);
+      expect($cells(bodyRow).map(cell => cell.getHeaderStyles())).toEqual([
+        TableCellHeaderStates.COLUMN,
+        TableCellHeaderStates.NO_STATUS,
+      ]);
     });
   });
 
